@@ -1,0 +1,102 @@
+[
+  {
+    "id": 1,
+    "name": "Push-ups",
+    "category": "Strength",
+    "description": "A classic upper body exercise that works the chest, shoulders, and triceps.",
+    "equipment_needed": "None",
+    "difficulty_level": "Intermediate",
+    "muscle_groups": ["Chest", "Shoulders", "Triceps", "Core"],
+    "video_url": ""
+  },
+  {
+    "id": 2,
+    "name": "Squats",
+    "category": "Strength",
+    "description": "A compound lower body exercise that works the legs, glutes, and core.",
+    "equipment_needed": "None",
+    "difficulty_level": "Beginner",
+    "muscle_groups": ["Quadriceps", "Glutes", "Hamstrings", "Core"],
+    "video_url": ""
+  },
+  {
+    "id": 3,
+    "name": "Plank",
+    "category": "Core",
+    "description": "An isometric core strength exercise that also improves stability.",
+    "equipment_needed": "None",
+    "difficulty_level": "Beginner",
+    "muscle_groups": ["Core", "Shoulders", "Back"],
+    "video_url": ""
+  },
+  {
+    "id": 4,
+    "name": "Running",
+    "category": "Cardio",
+    "description": "A cardiovascular exercise that improves endurance and burns calories.",
+    "equipment_needed": "Running shoes",
+    "difficulty_level": "Beginner",
+    "muscle_groups": ["Legs", "Cardiovascular system"],
+    "video_url": ""
+  },
+  {
+    "id": 5,
+    "name": "Deadlift",
+    "category": "Strength",
+    "description": "A compound exercise that works the posterior chain including back, glutes, and hamstrings.",
+    "equipment_needed": "Barbell or dumbbells",
+    "difficulty_level": "Advanced",
+    "muscle_groups": ["Back", "Glutes", "Hamstrings", "Core"],
+    "video_url": ""
+  },
+  {
+    "id": 6,
+    "name": "Pull-ups",
+    "category": "Strength",
+    "description": "An upper body exercise that targets the back and biceps.",
+    "equipment_needed": "Pull-up bar",
+    "difficulty_level": "Intermediate",
+    "muscle_groups": ["Back", "Biceps", "Shoulders"],
+    "video_url": ""
+  },
+  {
+    "id": 7,
+    "name": "Lunges",
+    "category": "Strength",
+    "description": "A unilateral leg exercise that works the quads, glutes, and hamstrings.",
+    "equipment_needed": "None or dumbbells",
+    "difficulty_level": "Intermediate",
+    "muscle_groups": ["Quadriceps", "Glutes", "Hamstrings", "Calves"],
+    "video_url": ""
+  },
+  {
+    "id": 8,
+    "name": "Mountain Climbers",
+    "category": "Cardio",
+    "description": "A dynamic exercise that combines cardio and core strengthening.",
+    "equipment_needed": "None",
+    "difficulty_level": "Intermediate",
+    "muscle_groups": ["Core", "Shoulders", "Chest", "Legs"],
+    "video_url": ""
+  },
+  {
+    "id": 9,
+    "name": "Burpees",
+    "category": "Cardio",
+    "description": "A full-body exercise that combines strength and cardio training.",
+    "equipment_needed": "None",
+    "difficulty_level": "Intermediate",
+    "muscle_groups": ["Full body"],
+    "video_url": ""
+  },
+  {
+    "id": 10,
+    "name": "Bicep Curls",
+    "category": "Strength",
+    "description": "An isolation exercise that targets the biceps muscles.",
+    "equipment_needed": "Dumbbells or resistance bands",
+    "difficulty_level": "Beginner",
+    "muscle_groups": ["Biceps", "Forearms"],
+    "video_url": ""
+  }
+]
