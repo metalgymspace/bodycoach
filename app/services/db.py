@@ -3,8 +3,8 @@ import sqlite3
 import os
 from typing import List, Dict, Any, Optional
 from ..models.athlete import Athlete
-from ..models.exercise import Exercise
-from ..models.plan import TrainingPlan
+from ..models.exercise import Exercise, ExerciseSet, ExerciseCategory
+from ..models.plan import TrainingPlan, WorkoutSession
 from ..models.diet import Food, Meal, DietPlan
 from ..settings import Settings
 
@@ -182,7 +182,7 @@ class DatabaseService:
             cursor.execute('''
                 INSERT INTO athletes (name, email, phone, age, gender, weight, height, 
                                       fitness_level, goals, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (athlete.name, athlete.email, athlete.phone, athlete.age, athlete.gender,
                   athlete.weight, athlete.height, athlete.fitness_level, athlete.goals, athlete.notes))
             athlete.id = cursor.lastrowid
@@ -293,8 +293,14 @@ class DatabaseService:
         
         if row:
             muscle_groups = row[6].split(',') if row[6] else []
+            # Convert category string back to enum
+            try:
+                category_enum = ExerciseCategory(row[2])
+            except ValueError:
+                category_enum = ExerciseCategory.STRENGTH  # default fallback
+                
             return Exercise(
-                id=row[0], name=row[1], category=row[2], description=row[3],
+                id=row[0], name=row[1], category=category_enum, description=row[3],
                 equipment_needed=row[4], difficulty_level=row[5], 
                 muscle_groups=muscle_groups, video_url=row[7], 
                 created_at=row[8], updated_at=row[9]
@@ -312,8 +318,14 @@ class DatabaseService:
         exercises = []
         for row in rows:
             muscle_groups = row[6].split(',') if row[6] else []
+            # Convert category string back to enum
+            try:
+                category_enum = ExerciseCategory(row[2])
+            except ValueError:
+                category_enum = ExerciseCategory.STRENGTH  # default fallback
+                
             exercises.append(Exercise(
-                id=row[0], name=row[1], category=row[2], description=row[3],
+                id=row[0], name=row[1], category=category_enum, description=row[3],
                 equipment_needed=row[4], difficulty_level=row[5], 
                 muscle_groups=muscle_groups, video_url=row[7], 
                 created_at=row[8], updated_at=row[9]
@@ -609,12 +621,292 @@ class DatabaseService:
             ''', (diet_plan.name, diet_plan.description, diet_plan.target_calories, 
                   diet_plan.duration_days, diet_plan.athlete_id, diet_plan.id))
         
-        # Associate meals with this diet plan
+        # Remove existing meal associations for this diet plan
+        cursor.execute('DELETE FROM diet_plan_meals WHERE diet_plan_id = ?', (diet_plan.id,))
+        
+        # Add new meal associations
         for meal in diet_plan.meals:
-            # We'll assume meals are saved separately and just link them here
-            # In a real implementation, you'd need to handle this more carefully
-            pass
+            cursor.execute('''
+                INSERT INTO diet_plan_meals (diet_plan_id, meal_id, day_number, meal_time)
+                VALUES (?, ?, ?, ?)
+            ''', (diet_plan.id, meal.id, getattr(meal, 'day_number', 1), getattr(meal, 'meal_time', '08:00')))
         
         conn.commit()
         conn.close()
         return diet_plan.id
+    
+    def get_food(self, food_id: int) -> Optional[Food]:
+        """Get a food item by ID."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute('SELECT * FROM foods WHERE id = ?', (food_id,))
+        row = cursor.fetchone()
+        
+        conn.close()
+        
+        if row:
+            return Food(
+                id=row[0], name=row[1], calories=row[2], protein=row[3],
+                carbs=row[4], fat=row[5], serving_size=row[6], category=row[7],
+                created_at=row[8], updated_at=row[9]
+            )
+        return None
+    
+    def get_all_foods(self) -> List[Food]:
+        """Get all food items."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute('SELECT * FROM foods ORDER BY name')
+        rows = cursor.fetchall()
+        
+        foods = []
+        for row in rows:
+            foods.append(Food(
+                id=row[0], name=row[1], calories=row[2], protein=row[3],
+                carbs=row[4], fat=row[5], serving_size=row[6], category=row[7],
+                created_at=row[8], updated_at=row[9]
+            ))
+        
+        conn.close()
+        return foods
+    
+    def delete_food(self, food_id: int) -> bool:
+        """Delete a food item by ID."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        # First remove any associations in meal_foods table
+        cursor.execute('DELETE FROM meal_foods WHERE food_id = ?', (food_id,))
+        
+        # Then delete the food itself
+        cursor.execute('DELETE FROM foods WHERE id = ?', (food_id,))
+        deleted = cursor.rowcount > 0
+        
+        conn.commit()
+        conn.close()
+        return deleted
+    
+    def get_meal(self, meal_id: int) -> Optional[Meal]:
+        """Get a meal by ID."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute('SELECT * FROM meals WHERE id = ?', (meal_id,))
+        row = cursor.fetchone()
+        
+        if row:
+            # Get all foods associated with this meal
+            cursor.execute('''
+                SELECT f.*, mf.quantity 
+                FROM foods f 
+                JOIN meal_foods mf ON f.id = mf.food_id 
+                WHERE mf.meal_id = ?
+            ''', (meal_id,))
+            food_rows = cursor.fetchall()
+            
+            foods = []
+            for food_row in food_rows:
+                foods.append({
+                    'food_id': food_row[0],
+                    'quantity': next((fr[8] for fr in food_rows if fr[0] == food_row[0]), 1.0)
+                })
+            
+            meal = Meal(
+                id=row[0], name=row[1], meal_type=row[2],
+                created_at=row[3], updated_at=row[4], foods=foods
+            )
+        else:
+            meal = None
+        
+        conn.close()
+        return meal
+    
+    def get_all_meals(self) -> List[Meal]:
+        """Get all meals."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute('SELECT * FROM meals ORDER BY name')
+        rows = cursor.fetchall()
+        
+        meals = []
+        for row in rows:
+            # Get all foods associated with this meal
+            cursor.execute('''
+                SELECT f.*, mf.quantity 
+                FROM foods f 
+                JOIN meal_foods mf ON f.id = mf.food_id 
+                WHERE mf.meal_id = ?
+            ''', (row[0],))
+            food_rows = cursor.fetchall()
+            
+            foods = []
+            for food_row in food_rows:
+                foods.append({
+                    'food_id': food_row[0],
+                    'quantity': next((fr[8] for fr in food_rows if fr[0] == food_row[0]), 1.0)
+                })
+            
+            meals.append(Meal(
+                id=row[0], name=row[1], meal_type=row[2],
+                created_at=row[3], updated_at=row[4], foods=foods
+            ))
+        
+        conn.close()
+        return meals
+    
+    def delete_meal(self, meal_id: int) -> bool:
+        """Delete a meal by ID."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        # Remove any associations in diet_plan_meals table
+        cursor.execute('DELETE FROM diet_plan_meals WHERE meal_id = ?', (meal_id,))
+        
+        # Remove any associations in meal_foods table
+        cursor.execute('DELETE FROM meal_foods WHERE meal_id = ?', (meal_id,))
+        
+        # Delete the meal itself
+        cursor.execute('DELETE FROM meals WHERE id = ?', (meal_id,))
+        deleted = cursor.rowcount > 0
+        
+        conn.commit()
+        conn.close()
+        return deleted
+    
+    def get_diet_plan(self, diet_plan_id: int) -> Optional[DietPlan]:
+        """Get a diet plan by ID."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        # Get the diet plan
+        cursor.execute('SELECT * FROM diet_plans WHERE id = ?', (diet_plan_id,))
+        plan_row = cursor.fetchone()
+        
+        if not plan_row:
+            conn.close()
+            return None
+        
+        # Get all meals for this diet plan
+        cursor.execute('''
+            SELECT m.*, dpm.day_number, dpm.meal_time
+            FROM meals m
+            JOIN diet_plan_meals dpm ON m.id = dpm.meal_id
+            WHERE dpm.diet_plan_id = ?
+            ORDER BY dpm.day_number, dpm.meal_time
+        ''', (diet_plan_id,))
+        meal_rows = cursor.fetchall()
+        
+        meals = []
+        for meal_row in meal_rows:
+            # Get all foods associated with this meal
+            cursor.execute('''
+                SELECT f.*, mf.quantity 
+                FROM foods f 
+                JOIN meal_foods mf ON f.id = mf.food_id 
+                WHERE mf.meal_id = ?
+            ''', (meal_row[0],))
+            food_rows = cursor.fetchall()
+            
+            foods = []
+            for food_row in food_rows:
+                foods.append({
+                    'food_id': food_row[0],
+                    'quantity': next((fr[8] for fr in food_rows if fr[0] == food_row[0]), 1.0)
+                })
+            
+            meal = Meal(
+                id=meal_row[0], name=meal_row[1], meal_type=meal_row[2],
+                created_at=meal_row[3], updated_at=meal_row[4], foods=foods
+            )
+            # Add day_number and meal_time attributes if needed
+            setattr(meal, 'day_number', meal_row[5] if len(meal_row) > 5 else 1)
+            setattr(meal, 'meal_time', meal_row[6] if len(meal_row) > 6 else '08:00')
+            
+            meals.append(meal)
+        
+        diet_plan = DietPlan(
+            id=plan_row[0], name=plan_row[1], description=plan_row[2],
+            target_calories=plan_row[3], duration_days=plan_row[4], 
+            athlete_id=plan_row[5], meals=meals,
+            created_at=plan_row[6], updated_at=plan_row[7]
+        )
+        
+        conn.close()
+        return diet_plan
+    
+    def get_all_diet_plans(self) -> List[DietPlan]:
+        """Get all diet plans."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        cursor.execute('SELECT * FROM diet_plans ORDER BY name')
+        plan_rows = cursor.fetchall()
+        
+        diet_plans = []
+        for plan_row in plan_rows:
+            # Get all meals for this diet plan
+            cursor.execute('''
+                SELECT m.*, dpm.day_number, dpm.meal_time
+                FROM meals m
+                JOIN diet_plan_meals dpm ON m.id = dpm.meal_id
+                WHERE dpm.diet_plan_id = ?
+                ORDER BY dpm.day_number, dpm.meal_time
+            ''', (plan_row[0],))
+            meal_rows = cursor.fetchall()
+            
+            meals = []
+            for meal_row in meal_rows:
+                # Get all foods associated with this meal
+                cursor.execute('''
+                    SELECT f.*, mf.quantity 
+                    FROM foods f 
+                    JOIN meal_foods mf ON f.id = mf.food_id 
+                    WHERE mf.meal_id = ?
+                ''', (meal_row[0],))
+                food_rows = cursor.fetchall()
+                
+                foods = []
+                for food_row in food_rows:
+                    foods.append({
+                        'food_id': food_row[0],
+                        'quantity': next((fr[8] for fr in food_rows if fr[0] == food_row[0]), 1.0)
+                    })
+                
+                meal = Meal(
+                    id=meal_row[0], name=meal_row[1], meal_type=meal_row[2],
+                    created_at=meal_row[3], updated_at=meal_row[4], foods=foods
+                )
+                # Add day_number and meal_time attributes if needed
+                setattr(meal, 'day_number', meal_row[5] if len(meal_row) > 5 else 1)
+                setattr(meal, 'meal_time', meal_row[6] if len(meal_row) > 6 else '08:00')
+                
+                meals.append(meal)
+            
+            diet_plans.append(DietPlan(
+                id=plan_row[0], name=plan_row[1], description=plan_row[2],
+                target_calories=plan_row[3], duration_days=plan_row[4], 
+                athlete_id=plan_row[5], meals=meals,
+                created_at=plan_row[6], updated_at=plan_row[7]
+            ))
+        
+        conn.close()
+        return diet_plans
+    
+    def delete_diet_plan(self, diet_plan_id: int) -> bool:
+        """Delete a diet plan by ID."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        
+        # Remove any associations in diet_plan_meals table
+        cursor.execute('DELETE FROM diet_plan_meals WHERE diet_plan_id = ?', (diet_plan_id,))
+        
+        # Delete the diet plan itself
+        cursor.execute('DELETE FROM diet_plans WHERE id = ?', (diet_plan_id,))
+        deleted = cursor.rowcount > 0
+        
+        conn.commit()
+        conn.close()
+        return deleted
