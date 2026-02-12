@@ -24,11 +24,8 @@ def main():
     loader = QMLLoader()
     engine = QQmlApplicationEngine()
     
-    # Register models and services for QML
-    loader.register_types()
-    
-    # Load main window
-    engine.load(loader.get_main_qml())
+    # Load and initialize QML
+    loader.load_qml(engine)
     
     if not engine.rootObjects():
         sys.exit(-1)
