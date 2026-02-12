@@ -1,7 +1,15 @@
-# Database service
+"""
+Database service module for the BodyCoach application.
+
+This module provides a DatabaseService class that handles all database operations
+for the BodyCoach application, including CRUD operations for athletes, exercises,
+training plans, and diet plans.
+"""
+
 import sqlite3
 import os
-from typing import List, Dict, Any, Optional
+import logging
+from typing import List, Dict, Any, Optional, Union
 from ..models.athlete import Athlete
 from ..models.exercise import Exercise, ExerciseSet, ExerciseCategory
 from ..models.plan import TrainingPlan, WorkoutSession
@@ -10,244 +18,348 @@ from ..settings import Settings
 
 
 class DatabaseService:
-    """Database service for the BodyCoach application."""
+    """
+    Database service for the BodyCoach application.
     
-    def __init__(self, db_path: str = None):
+    This class manages all database operations including creating tables,
+    inserting, updating, retrieving, and deleting records for various entities
+    in the BodyCoach application.
+    
+    Attributes:
+        db_path (str): Path to the SQLite database file
+        settings (Settings): Application settings instance
+    """
+    
+    def __init__(self, db_path: Optional[str] = None):
+        """
+        Initialize the DatabaseService.
+        
+        Args:
+            db_path (Optional[str], optional): Path to the database file. 
+                If not provided, uses the path from Settings. Defaults to None.
+        
+        Raises:
+            sqlite3.Error: If there's an issue connecting to the database
+        """
         self.settings = Settings()
         self.db_path = db_path or self.settings.db_path
-        self.init_database()
+        try:
+            self.init_database()
+        except sqlite3.Error as e:
+            logging.error(f"Failed to initialize database: {e}")
+            raise
     
-    def init_database(self):
-        """Initialize the database with required tables."""
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
+    def init_database(self) -> None:
+        """
+        Initialize the database with required tables.
         
-        # Create athletes table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS athletes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                email TEXT UNIQUE,
-                phone TEXT,
-                age INTEGER,
-                gender TEXT,
-                weight REAL,
-                height REAL,
-                fitness_level TEXT DEFAULT 'Beginner',
-                goals TEXT,
-                notes TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
+        Creates all necessary tables if they don't exist, including:
+        - athletes: Stores athlete information
+        - exercises: Stores exercise definitions
+        - plans: Stores training plans
+        - plan_sessions: Stores workout sessions within plans
+        - session_exercises: Stores exercises within sessions
+        - foods: Stores food items
+        - meals: Stores meal definitions
+        - meal_foods: Junction table for meals and foods
+        - diet_plans: Stores diet plans
+        - diet_plan_meals: Junction table for diet plans and meals
         
-        # Create exercises table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS exercises (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                category TEXT NOT NULL,
-                description TEXT,
-                equipment_needed TEXT,
-                difficulty_level TEXT DEFAULT 'Beginner',
-                muscle_groups TEXT,
-                video_url TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        
-        # Create plans table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS plans (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                description TEXT,
-                duration_weeks INTEGER DEFAULT 4,
-                athlete_id INTEGER,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (athlete_id) REFERENCES athletes (id)
-            )
-        ''')
-        
-        # Create plan_sessions table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS plan_sessions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                plan_id INTEGER,
-                name TEXT NOT NULL,
-                description TEXT,
-                duration_minutes INTEGER DEFAULT 60,
-                day_of_week INTEGER DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (plan_id) REFERENCES plans (id)
-            )
-        ''')
-        
-        # Create session_exercises table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS session_exercises (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                session_id INTEGER,
-                exercise_id INTEGER,
-                sets INTEGER DEFAULT 1,
-                reps INTEGER DEFAULT 10,
-                weight REAL DEFAULT 0.0,
-                rest_time INTEGER DEFAULT 60,
-                notes TEXT,
-                FOREIGN KEY (session_id) REFERENCES plan_sessions (id),
-                FOREIGN KEY (exercise_id) REFERENCES exercises (id)
-            )
-        ''')
-        
-        # Create foods table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS foods (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                calories REAL DEFAULT 0.0,
-                protein REAL DEFAULT 0.0,
-                carbs REAL DEFAULT 0.0,
-                fat REAL DEFAULT 0.0,
-                serving_size TEXT,
-                category TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        
-        # Create meals table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS meals (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                meal_type TEXT DEFAULT 'Breakfast',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        
-        # Create meal_foods table (many-to-many relationship)
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS meal_foods (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                meal_id INTEGER,
-                food_id INTEGER,
-                quantity REAL DEFAULT 1.0,
-                FOREIGN KEY (meal_id) REFERENCES meals (id),
-                FOREIGN KEY (food_id) REFERENCES foods (id)
-            )
-        ''')
-        
-        # Create diet_plans table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS diet_plans (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                description TEXT,
-                target_calories REAL DEFAULT 2000.0,
-                duration_days INTEGER DEFAULT 7,
-                athlete_id INTEGER,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (athlete_id) REFERENCES athletes (id)
-            )
-        ''')
-        
-        # Create diet_plan_meals table (many-to-many relationship)
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS diet_plan_meals (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                diet_plan_id INTEGER,
-                meal_id INTEGER,
-                day_number INTEGER,
-                meal_time TEXT,
-                FOREIGN KEY (diet_plan_id) REFERENCES diet_plans (id),
-                FOREIGN KEY (meal_id) REFERENCES meals (id)
-            )
-        ''')
-        
-        conn.commit()
-        conn.close()
+        Raises:
+            sqlite3.Error: If there's an issue creating the tables
+        """
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            
+            # Create athletes table
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS athletes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    email TEXT UNIQUE,
+                    phone TEXT,
+                    age INTEGER,
+                    gender TEXT,
+                    weight REAL,
+                    height REAL,
+                    fitness_level TEXT DEFAULT 'Beginner',
+                    goals TEXT,
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+            
+            # Create exercises table
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS exercises (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    description TEXT,
+                    equipment_needed TEXT,
+                    difficulty_level TEXT DEFAULT 'Beginner',
+                    muscle_groups TEXT,
+                    video_url TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+            
+            # Create plans table
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS plans (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    duration_weeks INTEGER DEFAULT 4,
+                    athlete_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (athlete_id) REFERENCES athletes (id)
+                )
+            ''')
+            
+            # Create plan_sessions table
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS plan_sessions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    plan_id INTEGER,
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    duration_minutes INTEGER DEFAULT 60,
+                    day_of_week INTEGER DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (plan_id) REFERENCES plans (id)
+                )
+            ''')
+            
+            # Create session_exercises table
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS session_exercises (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_id INTEGER,
+                    exercise_id INTEGER,
+                    sets INTEGER DEFAULT 1,
+                    reps INTEGER DEFAULT 10,
+                    weight REAL DEFAULT 0.0,
+                    rest_time INTEGER DEFAULT 60,
+                    notes TEXT,
+                    FOREIGN KEY (session_id) REFERENCES plan_sessions (id),
+                    FOREIGN KEY (exercise_id) REFERENCES exercises (id)
+                )
+            ''')
+            
+            # Create foods table
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS foods (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    calories REAL DEFAULT 0.0,
+                    protein REAL DEFAULT 0.0,
+                    carbs REAL DEFAULT 0.0,
+                    fat REAL DEFAULT 0.0,
+                    serving_size TEXT,
+                    category TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+            
+            # Create meals table
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS meals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    meal_type TEXT DEFAULT 'Breakfast',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+            
+            # Create meal_foods table (many-to-many relationship)
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS meal_foods (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    meal_id INTEGER,
+                    food_id INTEGER,
+                    quantity REAL DEFAULT 1.0,
+                    FOREIGN KEY (meal_id) REFERENCES meals (id),
+                    FOREIGN KEY (food_id) REFERENCES foods (id)
+                )
+            ''')
+            
+            # Create diet_plans table
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS diet_plans (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    target_calories REAL DEFAULT 2000.0,
+                    duration_days INTEGER DEFAULT 7,
+                    athlete_id INTEGER,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (athlete_id) REFERENCES athletes (id)
+                )
+            ''')
+            
+            # Create diet_plan_meals table (many-to-many relationship)
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS diet_plan_meals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    diet_plan_id INTEGER,
+                    meal_id INTEGER,
+                    day_number INTEGER,
+                    meal_time TEXT,
+                    FOREIGN KEY (diet_plan_id) REFERENCES diet_plans (id),
+                    FOREIGN KEY (meal_id) REFERENCES meals (id)
+                )
+            ''')
+            
+            conn.commit()
+            conn.close()
+        except sqlite3.Error as e:
+            logging.error(f"Error initializing database: {e}")
+            raise
     
     def save_athlete(self, athlete: Athlete) -> int:
-        """Save an athlete to the database."""
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
+        """
+        Save an athlete to the database.
         
-        if athlete.id is None:
-            # Insert new athlete
-            cursor.execute('''
-                INSERT INTO athletes (name, email, phone, age, gender, weight, height, 
-                                      fitness_level, goals, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (athlete.name, athlete.email, athlete.phone, athlete.age, athlete.gender,
-                  athlete.weight, athlete.height, athlete.fitness_level, athlete.goals, athlete.notes))
-            athlete.id = cursor.lastrowid
-        else:
-            # Update existing athlete
-            cursor.execute('''
-                UPDATE athletes SET name=?, email=?, phone=?, age=?, gender=?, weight=?, height=?,
-                                  fitness_level=?, goals=?, notes=?, updated_at=CURRENT_TIMESTAMP
-                WHERE id=?
-            ''', (athlete.name, athlete.email, athlete.phone, athlete.age, athlete.gender,
-                  athlete.weight, athlete.height, athlete.fitness_level, athlete.goals, 
-                  athlete.notes, athlete.id))
+        Inserts a new athlete if the athlete.id is None, otherwise updates the existing athlete.
         
-        conn.commit()
-        conn.close()
-        return athlete.id
+        Args:
+            athlete (Athlete): The athlete object to save
+            
+        Returns:
+            int: The ID of the saved athlete
+            
+        Raises:
+            sqlite3.Error: If there's an issue with the database operation
+        """
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            
+            if athlete.id is None:
+                # Insert new athlete
+                cursor.execute('''
+                    INSERT INTO athletes (name, email, phone, age, gender, weight, height, 
+                                          fitness_level, goals, notes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (athlete.name, athlete.email, athlete.phone, athlete.age, athlete.gender,
+                      athlete.weight, athlete.height, athlete.fitness_level, athlete.goals, athlete.notes))
+                athlete.id = cursor.lastrowid
+            else:
+                # Update existing athlete
+                cursor.execute('''
+                    UPDATE athletes SET name=?, email=?, phone=?, age=?, gender=?, weight=?, height=?,
+                                      fitness_level=?, goals=?, notes=?, updated_at=CURRENT_TIMESTAMP
+                    WHERE id=?
+                ''', (athlete.name, athlete.email, athlete.phone, athlete.age, athlete.gender,
+                      athlete.weight, athlete.height, athlete.fitness_level, athlete.goals, 
+                      athlete.notes, athlete.id))
+            
+            conn.commit()
+            conn.close()
+            return athlete.id
+        except sqlite3.Error as e:
+            logging.error(f"Error saving athlete: {e}")
+            raise
     
     def get_athlete(self, athlete_id: int) -> Optional[Athlete]:
-        """Get an athlete by ID."""
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
+        """
+        Get an athlete by ID.
         
-        cursor.execute('SELECT * FROM athletes WHERE id = ?', (athlete_id,))
-        row = cursor.fetchone()
-        
-        conn.close()
-        
-        if row:
-            return Athlete(
-                id=row[0], name=row[1], email=row[2], phone=row[3], age=row[4],
-                gender=row[5], weight=row[6], height=row[7], fitness_level=row[8],
-                goals=row[9], notes=row[10], created_at=row[11], updated_at=row[12]
-            )
-        return None
+        Args:
+            athlete_id (int): The ID of the athlete to retrieve
+            
+        Returns:
+            Optional[Athlete]: The athlete object if found, None otherwise
+            
+        Raises:
+            sqlite3.Error: If there's an issue with the database operation
+        """
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            
+            cursor.execute('SELECT * FROM athletes WHERE id = ?', (athlete_id,))
+            row = cursor.fetchone()
+            
+            conn.close()
+            
+            if row:
+                return Athlete(
+                    id=row[0], name=row[1], email=row[2], phone=row[3], age=row[4],
+                    gender=row[5], weight=row[6], height=row[7], fitness_level=row[8],
+                    goals=row[9], notes=row[10], created_at=row[11], updated_at=row[12]
+                )
+            return None
+        except sqlite3.Error as e:
+            logging.error(f"Error getting athlete: {e}")
+            raise
     
     def get_all_athletes(self) -> List[Athlete]:
-        """Get all athletes."""
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
+        """
+        Get all athletes from the database.
         
-        cursor.execute('SELECT * FROM athletes ORDER BY name')
-        rows = cursor.fetchall()
-        
-        athletes = []
-        for row in rows:
-            athletes.append(Athlete(
-                id=row[0], name=row[1], email=row[2], phone=row[3], age=row[4],
-                gender=row[5], weight=row[6], height=row[7], fitness_level=row[8],
-                goals=row[9], notes=row[10], created_at=row[11], updated_at=row[12]
-            ))
-        
-        conn.close()
-        return athletes
+        Returns:
+            List[Athlete]: A list of all athlete objects in the database
+            
+        Raises:
+            sqlite3.Error: If there's an issue with the database operation
+        """
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            
+            cursor.execute('SELECT * FROM athletes ORDER BY name')
+            rows = cursor.fetchall()
+            
+            athletes = []
+            for row in rows:
+                athletes.append(Athlete(
+                    id=row[0], name=row[1], email=row[2], phone=row[3], age=row[4],
+                    gender=row[5], weight=row[6], height=row[7], fitness_level=row[8],
+                    goals=row[9], notes=row[10], created_at=row[11], updated_at=row[12]
+                ))
+            
+            conn.close()
+            return athletes
+        except sqlite3.Error as e:
+            logging.error(f"Error getting all athletes: {e}")
+            raise
     
     def delete_athlete(self, athlete_id: int) -> bool:
-        """Delete an athlete by ID."""
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
+        """
+        Delete an athlete by ID.
         
-        cursor.execute('DELETE FROM athletes WHERE id = ?', (athlete_id,))
-        deleted = cursor.rowcount > 0
-        
-        conn.commit()
-        conn.close()
-        return deleted
+        Args:
+            athlete_id (int): The ID of the athlete to delete
+            
+        Returns:
+            bool: True if the athlete was successfully deleted, False otherwise
+            
+        Raises:
+            sqlite3.Error: If there's an issue with the database operation
+        """
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            
+            cursor.execute('DELETE FROM athletes WHERE id = ?', (athlete_id,))
+            deleted = cursor.rowcount > 0
+            
+            conn.commit()
+            conn.close()
+            return deleted
+        except sqlite3.Error as e:
+            logging.error(f"Error deleting athlete: {e}")
+            raise
     
     def save_exercise(self, exercise: Exercise) -> int:
         """Save an exercise to the database."""
