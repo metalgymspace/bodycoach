@@ -30,12 +30,27 @@ class QMLLoader(QObject):
         self.athlete_controller = AthleteController(self.athlete_repo)
         self.exercise_controller = ExerciseController(self.exercise_repo)
         self.plan_controller = PlanController(self.plan_repo)
+        self.engine = None
     
     def register_types(self):
         """Register Python classes for use in QML."""
         # Register custom components here
         # Example: qmlRegisterType(YourCustomClass, "YourModule", 1, 0, "YourClass")
-        pass
+        
+        # Register our model classes for QML access
+        qmlRegisterType(Athlete, "BodyCoach.Models", 1, 0, "Athlete")
+        qmlRegisterType(Exercise, "BodyCoach.Models", 1, 0, "Exercise")
+        qmlRegisterType(TrainingPlan, "BodyCoach.Models", 1, 0, "TrainingPlan")
+        qmlRegisterType(WorkoutSession, "BodyCoach.Models", 1, 0, "WorkoutSession")
+        qmlRegisterType(ExerciseSet, "BodyCoach.Models", 1, 0, "ExerciseSet")
+        qmlRegisterType(Food, "BodyCoach.Models", 1, 0, "Food")
+        qmlRegisterType(Meal, "BodyCoach.Models", 1, 0, "Meal")
+        qmlRegisterType(DietPlan, "BodyCoach.Models", 1, 0, "DietPlan")
+        
+        # Make controllers available as context properties
+        self.engine.rootContext().setContextProperty("athleteController", self.athlete_controller)
+        self.engine.rootContext().setContextProperty("exerciseController", self.exercise_controller)
+        self.engine.rootContext().setContextProperty("planController", self.plan_controller)
     
     def get_athlete_controller(self):
         """Return the athlete controller for QML access."""
@@ -48,6 +63,15 @@ class QMLLoader(QObject):
     def get_plan_controller(self):
         """Return the plan controller for QML access."""
         return self.plan_controller
+    
+    def load_qml(self, engine):
+        """Load QML into the provided engine and register types."""
+        self.engine = engine
+        self.register_types()
+        engine.load(self.get_main_qml())
+        
+        if not engine.rootObjects():
+            raise RuntimeError("Failed to load QML file")
     
     def get_main_qml(self):
         """Return the path to the main QML file."""
@@ -71,4 +95,6 @@ class QMLLoader(QObject):
             abs_path = os.path.abspath(path)
             if os.path.exists(abs_path):
                 return abs_path
+        
+        raise FileNotFoundError("MainWindow.qml not found in any of the expected locations")
         
