@@ -1,6 +1,13 @@
-# Main application entry point
+"""
+Main application entry point for the BodyCoach application.
+
+This module initializes the Qt application, sets up the QML interface,
+registers necessary types, and starts the event loop.
+"""
+
 import sys
 import os
+from typing import NoReturn
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
@@ -13,8 +20,18 @@ from ui.qml_loader import QMLLoader
 from settings import Settings
 
 
-def main():
-    """Main entry point for the BodyCoach application."""
+def main() -> NoReturn:
+    """
+    Main entry point for the BodyCoach application.
+    
+    Initializes the Qt application, loads the QML interface,
+    registers necessary types, and starts the event loop.
+    Exits the application if the QML interface fails to load.
+    
+    Raises:
+        SystemExit: If the QML interface fails to load or when the
+                   application terminates normally.
+    """
     app = QGuiApplication(sys.argv)
     
     # Initialize settings
